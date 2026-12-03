@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { site } from '../config/site'
 import { loadStrategyLiveSession, type StrategyLiveSession } from '../lib/strategyLiveSession'
-import { normalizeStrategyPhone, strategyPhoneCountries } from '../lib/strategyPhone'
+import { normalizeStrategyPhone } from '../lib/strategyPhone'
+import StrategyCountryPicker from './StrategyCountryPicker'
 
 function ziinaUrl(value: unknown): URL {
   if (typeof value !== 'string') throw new Error('invalid redirect')
@@ -106,7 +107,7 @@ export default function StrategyLiveCheckout({ returned }: { returned: boolean }
         </div>
         <label className="grid gap-1 text-sm font-semibold">Your name<input required maxLength={120} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className="rounded-xl border border-black/20 px-3 py-2 font-normal" /></label>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="grid gap-1 text-sm font-semibold">WhatsApp country / region<select required value={phoneCountry} onChange={(e) => setPhoneCountry(e.target.value)} className="w-full rounded-xl border border-black/20 bg-white px-3 py-2 font-normal"><option value="">Select a country</option>{strategyPhoneCountries.map((country) => <option key={country.code} value={country.code}>{country.name} (+{country.callingCode})</option>)}</select></label>
+          <StrategyCountryPicker value={phoneCountry} onChange={setPhoneCountry} />
           <label className="grid gap-1 text-sm font-semibold">WhatsApp number<input required type="tel" inputMode="tel" autoComplete="tel" maxLength={64} placeholder="Enter your number" value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full rounded-xl border border-black/20 px-3 py-2 font-normal" /></label>
         </div>
         <label className="grid gap-1 text-sm font-semibold">Business or project name<input required maxLength={120} autoComplete="organization" value={businessName} onChange={(e) => setBusinessName(e.target.value)} className="rounded-xl border border-black/20 px-3 py-2 font-normal" /></label>

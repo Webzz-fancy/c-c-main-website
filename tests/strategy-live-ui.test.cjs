@@ -24,6 +24,14 @@ async function renderWith(fetchImpl, returned = false) {
   catch (error) { global.fetch = oldFetch; throw error }
 }
 const text = (tree) => JSON.stringify(tree.toJSON())
+async function chooseCountry(tree, code, search = code) {
+  const picker = () => tree.root.findByProps({ role: 'combobox' })
+  await act(async () => picker().props.onFocus())
+  await act(async () => picker().props.onChange({ target: { value: search } }))
+  await act(async () => tree.root.findByProps({ 'data-country-code': code }).props.onClick())
+}
+const phoneInput = (tree) => tree.root.findByProps({ type: 'tel' })
+
 
 test('new live visitor sees checkout and WhatsApp help, without payment-check button or email', async () => {
   const seen = []
@@ -37,9 +45,8 @@ test('new live visitor sees checkout and WhatsApp help, without payment-check bu
     assert.match(text(view.tree), /Next, you’ll be taken to Ziina for secure payment/)
     assert.doesNotMatch(text(view.tree), /AED 1,200|Continue to secure payment/)
     assert.equal(view.tree.root.findAllByType('textarea').length, 2)
-    assert.match(text(view.tree), /WhatsApp country \/ region/); assert.match(text(view.tree), /Select a country/)
-    const options = view.tree.root.findByType('select').findAllByType('option')
-    assert.ok(options.some((o) => o.props.value === 'AE')); assert.ok(options.some((o) => o.props.value === 'PK'))
+    assert.match(text(view.tree), /WhatsApp country \/ region/); assert.match(text(view.tree), /Search country or code/)
+    assert.equal(view.tree.root.findByProps({ role: 'combobox' }).props['aria-expanded'], false)
     assert.doesNotMatch(text(view.tree), /Check an existing payment|mailto:|email us/i)
   } finally { view.cleanup() }
 })
@@ -103,13 +110,36 @@ test('return without cookie, pending, and failed verification never invite anoth
     finally { view.cleanup() }
   }
 })
+test('country picker searches by name, region and code and supports keyboard selection', async () => {
+  const view = await renderWith(async () => response(401, absent))
+  try {
+    const picker = () => view.tree.root.findByProps({ role: 'combobox' })
+    await act(async () => picker().props.onFocus())
+    assert.equal(picker().props['aria-expanded'], true)
+    await act(async () => picker().props.onChange({ target: { value: 'pakis' } }))
+    assert.equal(view.tree.root.findAllByProps({ role: 'option' }).length, 1)
+    assert.equal(view.tree.root.findByProps({ role: 'option' }).props['data-country-code'], 'PK')
+    let prevented = 0
+    await act(async () => picker().props.onKeyDown({ key: 'Enter', preventDefault: () => prevented++, stopPropagation() {} }))
+    assert.equal(prevented, 1); assert.equal(picker().props['aria-expanded'], false); assert.match(picker().props.value, /Pakistan.*92/)
+    await act(async () => picker().props.onClick())
+    await act(async () => picker().props.onChange({ target: { value: '+971' } }))
+    assert.ok(view.tree.root.findAllByProps({ 'data-country-code': 'AE' }).length)
+    await act(async () => picker().props.onChange({ target: { value: 'no such country' } }))
+    assert.match(text(view.tree), /No countries found/); assert.equal(view.tree.root.findAllByProps({ role: 'option' }).length, 0)
+    let stopped = 0
+    await act(async () => picker().props.onKeyDown({ key: 'Escape', preventDefault() {}, stopPropagation: () => stopped++ }))
+    assert.equal(stopped, 1); assert.equal(picker().props['aria-expanded'], false)
+  } finally { view.cleanup() }
+})
 test('the consultation brief is submitted with the checkout, not a separate request', async () => {
   const seen = [], oldWindow = global.window
   global.window = { location: { assign: () => {} } }
   const view = await renderWith(async (url, options) => { seen.push({ url, options }); return url.endsWith('/status') ? response(401, absent) : response(200, { ok: true, redirectUrl: 'https://pay.ziina.com/pay' }) })
   try {
     const inputs = view.tree.root.findAllByType('input'), areas = view.tree.root.findAllByType('textarea')
-    await act(async () => { inputs[0].props.onChange({ target: { value: ' Test ' } }); view.tree.root.findByType('select').props.onChange({ target: { value: 'AE' } }); inputs[1].props.onChange({ target: { value: '050 123 4567' } }); inputs[2].props.onChange({ target: { value: ' Example Co ' } }); areas[0].props.onChange({ target: { value: ' We help shops ' } }); areas[1].props.onChange({ target: { value: ' Improve operations ' } }) })
+    await chooseCountry(view.tree, 'AE', '+971')
+    await act(async () => { inputs[0].props.onChange({ target: { value: ' Test ' } }); phoneInput(view.tree).props.onChange({ target: { value: '050 123 4567' } }); inputs[3].props.onChange({ target: { value: ' Example Co ' } }); areas[0].props.onChange({ target: { value: ' We help shops ' } }); areas[1].props.onChange({ target: { value: ' Improve operations ' } }) })
     await act(async () => { await view.tree.root.findByType('form').props.onSubmit({ preventDefault() {} }) })
     assert.equal(seen.length, 2)
     assert.deepEqual(JSON.parse(seen[1].options.body), { name: 'Test', phone: '+971501234567', businessName: 'Example Co', businessOverview: 'We help shops', consultationFocus: 'Improve operations' })
@@ -121,7 +151,8 @@ test('an invalid or missing country and phone never starts checkout', async () =
   try {
     await act(async () => { await view.tree.root.findByType('form').props.onSubmit({ preventDefault() {} }) })
     assert.deepEqual(seen, ['/api/strategy-live/status']); assert.match(text(view.tree), /Please check your country and WhatsApp number/)
-    await act(async () => { view.tree.root.findByType('select').props.onChange({ target: { value: 'PK' } }); view.tree.root.findAllByType('input')[1].props.onChange({ target: { value: '123' } }) })
+    await chooseCountry(view.tree, 'PK', 'Pakistan')
+    await act(async () => { phoneInput(view.tree).props.onChange({ target: { value: '123' } }) })
     await act(async () => { await view.tree.root.findByType('form').props.onSubmit({ preventDefault() {} }) })
     assert.deepEqual(seen, ['/api/strategy-live/status']); assert.equal(view.tree.root.findAllByType('form').length, 1)
   } finally { view.cleanup() }
@@ -130,7 +161,8 @@ test('checkout uncertainty removes the form and directs the customer to WhatsApp
   const view = await renderWith(async (url) => url.endsWith('/status') ? response(401, absent) : response(503, { ok: false, error: 'unavailable' }))
   try {
     const inputs = view.tree.root.findAllByType('input')
-    await act(async () => { inputs[0].props.onChange({ target: { value: 'Test' } }); view.tree.root.findByType('select').props.onChange({ target: { value: 'AE' } }); inputs[1].props.onChange({ target: { value: '+971501234567' } }) })
+    await chooseCountry(view.tree, 'AE')
+    await act(async () => { inputs[0].props.onChange({ target: { value: 'Test' } }); phoneInput(view.tree).props.onChange({ target: { value: '+971501234567' } }) })
     await act(async () => { await view.tree.root.findByType('form').props.onSubmit({ preventDefault() {} }) })
     assert.equal(view.tree.root.findAllByType('form').length, 0)
     assert.match(text(view.tree), /before trying again/); assert.match(text(view.tree), /WhatsApp/)
