@@ -21,6 +21,7 @@
     "emailjs": "5.0.4",
     "express": "^4.21.2",
     "htmlparser2": "^9.1.0",
+    "libphonenumber-js": "1.13.18",
     "postcss": "^8.5.26",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

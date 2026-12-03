@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { site } from '../config/site'
 import { loadStrategyLiveSession, type StrategyLiveSession } from '../lib/strategyLiveSession'
+import { normalizeStrategyPhone, strategyPhoneCountries } from '../lib/strategyPhone'
 
 function ziinaUrl(value: unknown): URL {
   if (typeof value !== 'string') throw new Error('invalid redirect')
@@ -12,6 +13,7 @@ function ziinaUrl(value: unknown): URL {
 export default function StrategyLiveCheckout({ returned }: { returned: boolean }) {
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
+  const [phoneCountry, setPhoneCountry] = useState('')
   const [businessName, setBusinessName] = useState('')
   const [businessOverview, setBusinessOverview] = useState('')
   const [consultationFocus, setConsultationFocus] = useState('')
@@ -39,10 +41,12 @@ export default function StrategyLiveCheckout({ returned }: { returned: boolean }
   const checkout = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (checkoutInFlight.current || session?.kind !== 'new') return
+    const normalizedPhone = normalizeStrategyPhone(phone, phoneCountry)
+    if (!normalizedPhone) { setMessage('Please check your country and WhatsApp number.'); return }
     checkoutInFlight.current = true; setBusy(true); setMessage('')
     let handedOff = false
     try {
-      const response = await fetch('/api/strategy-live/checkout', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.trim(), phone: phone.trim(), businessName: businessName.trim(), businessOverview: businessOverview.trim(), consultationFocus: consultationFocus.trim() }) })
+      const response = await fetch('/api/strategy-live/checkout', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.trim(), phone: normalizedPhone, businessName: businessName.trim(), businessOverview: businessOverview.trim(), consultationFocus: consultationFocus.trim() }) })
       const data = await response.json()
       if (!response.ok || !data.ok || typeof data.redirectUrl !== 'string') {
         if (response.status !== 400) setSession({ kind: 'error' })
@@ -101,8 +105,11 @@ export default function StrategyLiveCheckout({ returned }: { returned: boolean }
           <p className="mt-2 text-sm leading-relaxed text-ink-soft">A little context helps us prepare for a conversation that’s focused on what matters to you. A few sentences are plenty.</p>
         </div>
         <label className="grid gap-1 text-sm font-semibold">Your name<input required maxLength={120} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className="rounded-xl border border-black/20 px-3 py-2 font-normal" /></label>
-        <label className="grid gap-1 text-sm font-semibold">WhatsApp number (include country code)<input required type="tel" autoComplete="tel" placeholder="+971501234567" value={phone} onChange={(e) => setPhone(e.target.value)} className="rounded-xl border border-black/20 px-3 py-2 font-normal" /></label>
-        <label className="grid gap-1 text-sm font-semibold">Business name<input required maxLength={120} autoComplete="organization" value={businessName} onChange={(e) => setBusinessName(e.target.value)} className="rounded-xl border border-black/20 px-3 py-2 font-normal" /></label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1 text-sm font-semibold">WhatsApp country / region<select required value={phoneCountry} onChange={(e) => setPhoneCountry(e.target.value)} className="w-full rounded-xl border border-black/20 bg-white px-3 py-2 font-normal"><option value="">Select a country</option>{strategyPhoneCountries.map((country) => <option key={country.code} value={country.code}>{country.name} (+{country.callingCode})</option>)}</select></label>
+          <label className="grid gap-1 text-sm font-semibold">WhatsApp number<input required type="tel" inputMode="tel" autoComplete="tel" maxLength={64} placeholder="Enter your number" value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full rounded-xl border border-black/20 px-3 py-2 font-normal" /></label>
+        </div>
+        <label className="grid gap-1 text-sm font-semibold">Business or project name<input required maxLength={120} autoComplete="organization" value={businessName} onChange={(e) => setBusinessName(e.target.value)} className="rounded-xl border border-black/20 px-3 py-2 font-normal" /></label>
         <label className="grid gap-1 text-sm font-semibold">What does your business do?<textarea required maxLength={600} rows={3} value={businessOverview} onChange={(e) => setBusinessOverview(e.target.value)} placeholder="Tell us briefly about your business and who you serve." className="rounded-xl border border-black/20 px-3 py-2 font-normal" /></label>
         <label className="grid gap-1 text-sm font-semibold">What would you like to focus on together?<textarea required maxLength={1000} rows={3} value={consultationFocus} onChange={(e) => setConsultationFocus(e.target.value)} placeholder="Share a challenge, opportunity or goal you’d like to explore." className="rounded-xl border border-black/20 px-3 py-2 font-normal" /></label>
         <p className="text-sm text-ink-soft">Your details will be shared with our team to prepare for your consultation. Please don’t include passwords, card details or sensitive personal information.</p>

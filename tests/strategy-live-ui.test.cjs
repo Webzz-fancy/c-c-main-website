@@ -33,10 +33,13 @@ test('new live visitor sees checkout and WhatsApp help, without payment-check bu
     assert.equal(view.tree.root.findAllByType('form').length, 1)
     assert.match(text(view.tree), /Having trouble\? Contact us on WhatsApp/)
     assert.match(text(view.tree), /Let’s get to know your business/)
-    assert.match(text(view.tree), /Business name/); assert.match(text(view.tree), /What does your business do/); assert.match(text(view.tree), /What would you like to focus on together/)
+    assert.match(text(view.tree), /Business or project name/); assert.match(text(view.tree), /What does your business do/); assert.match(text(view.tree), /What would you like to focus on together/)
     assert.match(text(view.tree), /Next, you’ll be taken to Ziina for secure payment/)
     assert.doesNotMatch(text(view.tree), /AED 1,200|Continue to secure payment/)
     assert.equal(view.tree.root.findAllByType('textarea').length, 2)
+    assert.match(text(view.tree), /WhatsApp country \/ region/); assert.match(text(view.tree), /Select a country/)
+    const options = view.tree.root.findByType('select').findAllByType('option')
+    assert.ok(options.some((o) => o.props.value === 'AE')); assert.ok(options.some((o) => o.props.value === 'PK'))
     assert.doesNotMatch(text(view.tree), /Check an existing payment|mailto:|email us/i)
   } finally { view.cleanup() }
 })
@@ -106,17 +109,28 @@ test('the consultation brief is submitted with the checkout, not a separate requ
   const view = await renderWith(async (url, options) => { seen.push({ url, options }); return url.endsWith('/status') ? response(401, absent) : response(200, { ok: true, redirectUrl: 'https://pay.ziina.com/pay' }) })
   try {
     const inputs = view.tree.root.findAllByType('input'), areas = view.tree.root.findAllByType('textarea')
-    await act(async () => { inputs[0].props.onChange({ target: { value: ' Test ' } }); inputs[1].props.onChange({ target: { value: '+971501234567' } }); inputs[2].props.onChange({ target: { value: ' Example Co ' } }); areas[0].props.onChange({ target: { value: ' We help shops ' } }); areas[1].props.onChange({ target: { value: ' Improve operations ' } }) })
+    await act(async () => { inputs[0].props.onChange({ target: { value: ' Test ' } }); view.tree.root.findByType('select').props.onChange({ target: { value: 'AE' } }); inputs[1].props.onChange({ target: { value: '050 123 4567' } }); inputs[2].props.onChange({ target: { value: ' Example Co ' } }); areas[0].props.onChange({ target: { value: ' We help shops ' } }); areas[1].props.onChange({ target: { value: ' Improve operations ' } }) })
     await act(async () => { await view.tree.root.findByType('form').props.onSubmit({ preventDefault() {} }) })
     assert.equal(seen.length, 2)
     assert.deepEqual(JSON.parse(seen[1].options.body), { name: 'Test', phone: '+971501234567', businessName: 'Example Co', businessOverview: 'We help shops', consultationFocus: 'Improve operations' })
   } finally { view.cleanup(); global.window = oldWindow }
 })
+test('an invalid or missing country and phone never starts checkout', async () => {
+  const seen = []
+  const view = await renderWith(async (url) => { seen.push(url); return response(401, absent) })
+  try {
+    await act(async () => { await view.tree.root.findByType('form').props.onSubmit({ preventDefault() {} }) })
+    assert.deepEqual(seen, ['/api/strategy-live/status']); assert.match(text(view.tree), /Please check your country and WhatsApp number/)
+    await act(async () => { view.tree.root.findByType('select').props.onChange({ target: { value: 'PK' } }); view.tree.root.findAllByType('input')[1].props.onChange({ target: { value: '123' } }) })
+    await act(async () => { await view.tree.root.findByType('form').props.onSubmit({ preventDefault() {} }) })
+    assert.deepEqual(seen, ['/api/strategy-live/status']); assert.equal(view.tree.root.findAllByType('form').length, 1)
+  } finally { view.cleanup() }
+})
 test('checkout uncertainty removes the form and directs the customer to WhatsApp', async () => {
   const view = await renderWith(async (url) => url.endsWith('/status') ? response(401, absent) : response(503, { ok: false, error: 'unavailable' }))
   try {
     const inputs = view.tree.root.findAllByType('input')
-    await act(async () => { inputs[0].props.onChange({ target: { value: 'Test' } }); inputs[1].props.onChange({ target: { value: '+971501234567' } }) })
+    await act(async () => { inputs[0].props.onChange({ target: { value: 'Test' } }); view.tree.root.findByType('select').props.onChange({ target: { value: 'AE' } }); inputs[1].props.onChange({ target: { value: '+971501234567' } }) })
     await act(async () => { await view.tree.root.findByType('form').props.onSubmit({ preventDefault() {} }) })
     assert.equal(view.tree.root.findAllByType('form').length, 0)
     assert.match(text(view.tree), /before trying again/); assert.match(text(view.tree), /WhatsApp/)
