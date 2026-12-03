@@ -32,7 +32,7 @@ async function withServer(f, fn) {
   const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)) })
   try { await fn(`http://127.0.0.1:${server.address().port}`) } finally { await new Promise((resolve) => server.close(resolve)) }
 }
-const checkout = (base, cookie, origin = env.STRATEGY_ORIGIN) => fetch(`${base}/api/strategy-live/checkout`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin, ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify({ name: 'Test', phone }) })
+const checkout = (base, cookie, origin = env.STRATEGY_ORIGIN) => fetch(`${base}/api/strategy-live/checkout`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin, ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify({ name: 'Test', phone, businessName: 'Example Co', businessOverview: 'We help local shops.', consultationFocus: 'Improve our operations.' }) })
 const status = (base, cookie) => fetch(`${base}/api/strategy-live/status`, { headers: { Cookie: cookie } })
 test('live requires explicit live mode and live flag; test config stays test-only', () => {
   assert.ok(readLiveConfig(env)); assert.equal(readConfig(env), null)
@@ -53,6 +53,8 @@ test('live checkout creates a real intent with separate session and verifies bef
     const response = await checkout(base)
     assert.equal(response.status, 200); assert.equal(f.payload.test, false); assert.equal(f.payload.amount, 120000); assert.equal(f.payload.currency_code, 'AED')
     assert.equal(f.payload.success_url, 'https://example.test/?booking=live-paid'); assert.equal(f.records[0].payment_environment, 'live')
+    assert.equal(f.records[0].business_name, 'Example Co'); assert.equal(f.records[0].business_overview, 'We help local shops.'); assert.equal(f.records[0].consultation_focus, 'Improve our operations.')
+    assert.doesNotMatch(JSON.stringify(f.payload), /Example Co|local shops|operations/)
     const cookie = response.headers.get('set-cookie').split(';')[0]; assert.match(cookie, /^__Host-strategy_live_session=/)
     assert.equal((await checkout(base, cookie)).status, 409)
     assert.equal((await status(base, cookie.replace('__Host-strategy_live_session', '__Host-strategy_session'))).status, 401)
@@ -62,6 +64,18 @@ test('live checkout creates a real intent with separate session and verifies bef
     f.intent.amount = 120000
     const data = await (await status(base, cookie)).json(); assert.equal(data.status, 'paid'); assert.equal(data.reference, f.records[0].booking_reference)
     f.records[0].payment_status = 'refunded'; assert.equal((await (await status(base, cookie)).json()).status, 'needs_review')
+  })
+})
+test('live brief is validated before storing or creating a payment', async () => {
+  const f = fixture()
+  await withServer(f, async (base) => {
+    const valid = { name: 'Test', phone, businessName: 'Example Co', businessOverview: 'One\ntwo', consultationFocus: 'Improve our operations.' }
+    for (const change of [{ businessName: '' }, { businessName: 'x'.repeat(121) }, { businessName: 'Bad\nName' }, { businessOverview: '   ' }, { businessOverview: 'x'.repeat(601) }, { businessOverview: 'Bad\u0000text' }, { consultationFocus: '' }, { consultationFocus: 'x'.repeat(1001) }, { consultationFocus: {} }]) {
+      const r = await fetch(`${base}/api/strategy-live/checkout`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: env.STRATEGY_ORIGIN }, body: JSON.stringify({ ...valid, ...change }) })
+      assert.equal(r.status, 400); assert.equal(f.records.length, 0); assert.equal(f.payload, undefined)
+    }
+    const r = await fetch(`${base}/api/strategy-live/checkout`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: env.STRATEGY_ORIGIN }, body: JSON.stringify(valid) })
+    assert.equal(r.status, 200); assert.equal(f.records.length, 1); assert.equal(f.records[0].business_overview, 'One\ntwo')
   })
 })
 test('a session with an unattempted live payment shows saved details and resumes the same Ziina intent', async () => {

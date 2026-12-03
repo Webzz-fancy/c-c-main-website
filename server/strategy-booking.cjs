@@ -78,12 +78,25 @@ function strategyRouter({ config, store, ziina, matchTestBooking = null, rateLim
     const name = req.body && typeof req.body.name === 'string' ? req.body.name.trim() : ''
     if (!name || name.length > 120 || /[\p{Cc}]/u.test(name)) return res.status(400).json({ ok: false, error: 'Enter your name' })
     if (!validPhone(phone)) return res.status(400).json({ ok: false, error: 'Enter a WhatsApp number with country code' })
+    // Test checkout stays independent. For live, validate before any insert or
+    // provider call; never include the brief in provider metadata or logs.
+    let brief = {}
+    if (mode === 'live') {
+      const businessName = typeof req.body?.businessName === 'string' ? req.body.businessName.trim() : ''
+      const businessOverview = typeof req.body?.businessOverview === 'string' ? req.body.businessOverview.trim() : ''
+      const consultationFocus = typeof req.body?.consultationFocus === 'string' ? req.body.consultationFocus.trim() : ''
+      if (!businessName || businessName.length > 120 || /[\p{Cc}]/u.test(businessName)) return res.status(400).json({ ok: false, error: 'Enter your business name' })
+      const validBrief = (value, max) => value.length > 0 && value.length <= max && !/[\p{Cc}]/u.test(value.replace(/[\n\r\t]/g, ''))
+      if (!validBrief(businessOverview, 600)) return res.status(400).json({ ok: false, error: 'Tell us briefly what your business does' })
+      if (!validBrief(consultationFocus, 1000)) return res.status(400).json({ ok: false, error: 'Tell us what you would like to focus on' })
+      brief = { business_name: businessName, business_overview: businessOverview, consultation_focus: consultationFocus }
+    }
     // Do not silently replace an existing session: a previous payment may
     // still be completing. Support must help if a visitor lost access.
     if (sessionFrom(req, cookieName)) return res.status(409).json({ ok: false, error: 'An existing checkout is in progress. Check its status or contact us.' })
     const token = newRecoveryToken()
     try {
-      const record = await store.insert({ booking_reference: newReference(), recovery_token_hash: hashRecoveryToken(token), customer_name: name, whatsapp_e164: phone, payment_environment: mode })
+      const record = await store.insert({ booking_reference: newReference(), recovery_token_hash: hashRecoveryToken(token), customer_name: name, whatsapp_e164: phone, payment_environment: mode, ...brief })
       if (!record || !record.id || record.payment_environment !== mode) throw new Error('database insert failed')
       // Set cookie as soon as the attempt is saved, so an interrupted response
       // cannot silently erase the visitor's only session.

@@ -32,6 +32,11 @@ test('new live visitor sees checkout and WhatsApp help, without payment-check bu
     assert.equal(seen.length, 1); assert.equal(seen[0].url, '/api/strategy-live/status'); assert.equal(seen[0].options.credentials, 'same-origin')
     assert.equal(view.tree.root.findAllByType('form').length, 1)
     assert.match(text(view.tree), /Having trouble\? Contact us on WhatsApp/)
+    assert.match(text(view.tree), /Let’s get to know your business/)
+    assert.match(text(view.tree), /Business name/); assert.match(text(view.tree), /What does your business do/); assert.match(text(view.tree), /What would you like to focus on together/)
+    assert.match(text(view.tree), /Next, you’ll be taken to Ziina for secure payment/)
+    assert.doesNotMatch(text(view.tree), /AED 1,200|Continue to secure payment/)
+    assert.equal(view.tree.root.findAllByType('textarea').length, 2)
     assert.doesNotMatch(text(view.tree), /Check an existing payment|mailto:|email us/i)
   } finally { view.cleanup() }
 })
@@ -40,7 +45,7 @@ test('reopening in the same browser restores verified payment and reference with
   const view = await renderWith(async (url) => { seen.push(url); return response(200, paid) })
   try {
     assert.deepEqual(seen, ['/api/strategy-live/status']); assert.equal(view.tree.root.findAllByType('form').length, 0)
-    assert.match(text(view.tree), /Your payment is confirmed/); assert.match(text(view.tree), new RegExp(paid.reference))
+    assert.match(text(view.tree), /Your payment is confirmed/); assert.match(text(view.tree), new RegExp(paid.reference)); assert.match(text(view.tree), /at least 48 hours from now/)
     assert.equal(view.tree.root.findAllByType('iframe').length, 0)
     const choose = view.tree.root.findAllByType('button').find((b) => b.children.includes('Choose a time'))
     await act(async () => choose.props.onClick())
@@ -58,7 +63,7 @@ test('unattempted payment shows the saved details and resumes the same attempt w
     const inputs = view.tree.root.findAllByType('input')
     assert.equal(inputs.length, 2); assert.equal(inputs[0].props.value, 'Sample'); assert.equal(inputs[1].props.value, '+971501234567')
     assert.equal(inputs[0].props.readOnly, true); assert.equal(inputs[1].props.readOnly, true)
-    const button = view.tree.root.findAllByType('button').find((b) => b.children.includes('Continue to secure payment'))
+    const button = view.tree.root.findAllByType('button').find((b) => b.children.includes('Continue'))
     await act(async () => { await button.props.onClick() })
     assert.deepEqual(requests, ['/api/strategy-live/status', '/api/strategy-live/resume', 'redirect:https://pay.ziina.com/pay'])
     assert.equal(view.tree.root.findByType('button').props.disabled, true)
@@ -71,7 +76,7 @@ test('a changed payment is rechecked and a newly paid session shows the booking 
     return ++calls === 1 ? response(200, { ok: true, status: 'resumable', name: 'Sample', phone: '+971501234567' }) : response(200, paid)
   })
   try {
-    const button = view.tree.root.findAllByType('button').find((b) => b.children.includes('Continue to secure payment'))
+    const button = view.tree.root.findAllByType('button').find((b) => b.children.includes('Continue'))
     await act(async () => { await button.props.onClick(); await Promise.resolve() })
     assert.match(text(view.tree), /Your payment is confirmed/); assert.equal(view.tree.root.findAllByType('form').length, 0)
   } finally { view.cleanup() }
@@ -83,7 +88,7 @@ test('a lost session during resume does not offer a new checkout', async () => {
     return ++calls === 1 ? response(200, { ok: true, status: 'resumable', name: 'Sample', phone: '+971501234567' }) : response(401, absent)
   })
   try {
-    const button = view.tree.root.findAllByType('button').find((b) => b.children.includes('Continue to secure payment'))
+    const button = view.tree.root.findAllByType('button').find((b) => b.children.includes('Continue'))
     await act(async () => { await button.props.onClick(); await Promise.resolve() })
     assert.equal(view.tree.root.findAllByType('form').length, 0); assert.match(text(view.tree), /before trying to pay again/)
   } finally { view.cleanup() }
@@ -94,6 +99,18 @@ test('return without cookie, pending, and failed verification never invite anoth
     try { assert.equal(view.tree.root.findAllByType('form').length, 0); assert.match(text(view.tree), /WhatsApp/) }
     finally { view.cleanup() }
   }
+})
+test('the consultation brief is submitted with the checkout, not a separate request', async () => {
+  const seen = [], oldWindow = global.window
+  global.window = { location: { assign: () => {} } }
+  const view = await renderWith(async (url, options) => { seen.push({ url, options }); return url.endsWith('/status') ? response(401, absent) : response(200, { ok: true, redirectUrl: 'https://pay.ziina.com/pay' }) })
+  try {
+    const inputs = view.tree.root.findAllByType('input'), areas = view.tree.root.findAllByType('textarea')
+    await act(async () => { inputs[0].props.onChange({ target: { value: ' Test ' } }); inputs[1].props.onChange({ target: { value: '+971501234567' } }); inputs[2].props.onChange({ target: { value: ' Example Co ' } }); areas[0].props.onChange({ target: { value: ' We help shops ' } }); areas[1].props.onChange({ target: { value: ' Improve operations ' } }) })
+    await act(async () => { await view.tree.root.findByType('form').props.onSubmit({ preventDefault() {} }) })
+    assert.equal(seen.length, 2)
+    assert.deepEqual(JSON.parse(seen[1].options.body), { name: 'Test', phone: '+971501234567', businessName: 'Example Co', businessOverview: 'We help shops', consultationFocus: 'Improve operations' })
+  } finally { view.cleanup(); global.window = oldWindow }
 })
 test('checkout uncertainty removes the form and directs the customer to WhatsApp', async () => {
   const view = await renderWith(async (url) => url.endsWith('/status') ? response(401, absent) : response(503, { ok: false, error: 'unavailable' }))

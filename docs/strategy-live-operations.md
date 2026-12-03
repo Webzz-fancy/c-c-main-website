@@ -2,6 +2,12 @@
 
 This code can create real AED 1,200 Ziina payment intents only when `STRATEGY_EXPERIMENTAL=true`, `STRATEGY_MODE=live`, and `STRATEGY_LIVE_ENABLED=true`, with all other strategy server settings valid. Live is off by default. The free 20-minute call is unchanged. Existing test rows are not live rows; test and live browser cookies, API routes, queries and scheduler flags are separated. No provider calls are made merely by enabling the setting until a visitor submits checkout. Backend mock tests are not proof the real account, host, webhook, cron, support or refund processes work.
 
+## Consultation brief deployment
+
+- Before deploying the updated live checkout, apply `supabase/migrations/20261106000004_strategy_consultation_brief.sql` in the existing Supabase project. This adds three nullable columns without deleting or modifying existing rows or permissions. Deploying the new checkout before these columns exist prevents new live checkouts from being created; errors fail closed before a Ziina intent is created.
+- New live submissions require a business name, overview and focus, stored privately in the existing attempt row with the name and WhatsApp number. These are not sent to Ziina, Google or the cron output. Authorized staff must review the private row to prepare. Existing attempts remain resumable without a brief. Cached older checkout pages will need a refresh after deployment to submit the new fields.
+- The 48-hour notice on the paid screen is a request, not an enforced scheduling restriction. Configure the Google appointment schedule's minimum booking notice to 48 hours separately and verify it; the site cannot enforce availability inside Google's embedded calendar. The wording does not change existing appointments.
+
 ## Before opening checkout
 
 - Confirm privately that the Ziina key belongs to the intended business and can create real AED payment intents. An account ID, if set, is checked against creation and each subsequent lookup; if omitted, binding only proves consistency, not business ownership.

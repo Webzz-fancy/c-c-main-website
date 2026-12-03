@@ -12,6 +12,9 @@ function ziinaUrl(value: unknown): URL {
 export default function StrategyLiveCheckout({ returned }: { returned: boolean }) {
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
+  const [businessName, setBusinessName] = useState('')
+  const [businessOverview, setBusinessOverview] = useState('')
+  const [consultationFocus, setConsultationFocus] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [session, setSession] = useState<StrategyLiveSession | null>(null)
@@ -39,7 +42,7 @@ export default function StrategyLiveCheckout({ returned }: { returned: boolean }
     checkoutInFlight.current = true; setBusy(true); setMessage('')
     let handedOff = false
     try {
-      const response = await fetch('/api/strategy-live/checkout', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.trim(), phone: phone.trim() }) })
+      const response = await fetch('/api/strategy-live/checkout', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.trim(), phone: phone.trim(), businessName: businessName.trim(), businessOverview: businessOverview.trim(), consultationFocus: consultationFocus.trim() }) })
       const data = await response.json()
       if (!response.ok || !data.ok || typeof data.redirectUrl !== 'string') {
         if (response.status !== 400) setSession({ kind: 'error' })
@@ -80,23 +83,31 @@ export default function StrategyLiveCheckout({ returned }: { returned: boolean }
       <p className="mt-3 text-sm text-ink-soft">Copy your booking reference and enter it in the Google booking form. Keep it in case you need help.</p>
       <p className="mt-2 break-all font-mono text-sm text-ink">{session.reference}</p>
       <button type="button" className="mt-3 rounded-full bg-brand px-5 py-2 text-sm font-semibold" onClick={() => { void navigator.clipboard?.writeText(session.reference).then(() => setCopied(true)).catch(() => setCopied(false)) }}>{copied ? 'Copied' : 'Copy reference'}</button>
-      <p className="mt-4 text-sm text-ink-soft">Choose a time and complete the Google form to confirm your appointment.</p>
+      <p className="mt-4 text-sm text-ink-soft">Please choose a time at least 48 hours from now. In the meantime, we’ll review what you’ve shared about your business so we can make our time together as focused and valuable as possible. Complete the Google form to confirm your appointment.</p>
       {!showCalendar ? <button type="button" onClick={() => setShowCalendar(true)} className="mt-4 rounded-full bg-brand px-5 py-2 text-sm font-semibold">Choose a time</button> : <iframe src={session.calendar} title="Book your strategic consultation" className="mt-4 h-[500px] w-full rounded-xl border border-black/10" />}
     </div> : <div>
       {session?.kind === 'resumable' && <div className="grid max-w-lg gap-4">
         <p className="text-sm text-ink-soft">Your details are saved. Continue to Ziina to finish this payment.</p>
         <label className="grid gap-1 text-sm font-semibold">Name<input readOnly value={session.name} className="rounded-xl border border-black/20 bg-brand-50 px-3 py-2 font-normal" /></label>
         <label className="grid gap-1 text-sm font-semibold">WhatsApp number<input readOnly value={session.phone} className="rounded-xl border border-black/20 bg-brand-50 px-3 py-2 font-normal" /></label>
-        <button type="button" onClick={() => void resume()} disabled={busy} className="w-fit rounded-full bg-brand px-5 py-3 text-sm font-semibold disabled:opacity-50">Continue to secure payment</button>
+        <button type="button" onClick={() => void resume()} disabled={busy} className="w-fit rounded-full bg-brand px-5 py-3 text-sm font-semibold disabled:opacity-50">Continue</button>
         <p className="text-sm text-ink-soft">Need to change your details? Contact us on WhatsApp.</p>
       </div>}
       {session?.kind === 'pending' && <p className="text-sm text-ink-soft">Your payment hasn’t been confirmed yet. You can reopen this page in the same browser to check again, or contact us before paying again.</p>}
       {session?.kind === 'needs_review' && <p className="text-sm text-ink-soft">This payment needs a review. Please contact us before paying again.</p>}
       {!returned && session?.kind === 'new' && <form onSubmit={checkout} className="grid max-w-lg gap-4">
-        <p className="text-sm text-ink-soft">Pay AED 1,200 securely with Ziina, then choose a time for your 90-minute consultation.</p>
-        <label className="grid gap-1 text-sm font-semibold">Name<input required maxLength={120} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className="rounded-xl border border-black/20 px-3 py-2 font-normal" /></label>
+        <div>
+          <h3 className="font-display text-2xl text-ink">Let’s get to know your business</h3>
+          <p className="mt-2 text-sm leading-relaxed text-ink-soft">A little context helps us prepare for a conversation that’s focused on what matters to you. A few sentences are plenty.</p>
+        </div>
+        <label className="grid gap-1 text-sm font-semibold">Your name<input required maxLength={120} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className="rounded-xl border border-black/20 px-3 py-2 font-normal" /></label>
         <label className="grid gap-1 text-sm font-semibold">WhatsApp number (include country code)<input required type="tel" autoComplete="tel" placeholder="+971501234567" value={phone} onChange={(e) => setPhone(e.target.value)} className="rounded-xl border border-black/20 px-3 py-2 font-normal" /></label>
-        <button type="submit" disabled={busy} className="w-fit rounded-full bg-brand px-5 py-3 text-sm font-semibold disabled:opacity-50">Continue to secure payment</button>
+        <label className="grid gap-1 text-sm font-semibold">Business name<input required maxLength={120} autoComplete="organization" value={businessName} onChange={(e) => setBusinessName(e.target.value)} className="rounded-xl border border-black/20 px-3 py-2 font-normal" /></label>
+        <label className="grid gap-1 text-sm font-semibold">What does your business do?<textarea required maxLength={600} rows={3} value={businessOverview} onChange={(e) => setBusinessOverview(e.target.value)} placeholder="Tell us briefly about your business and who you serve." className="rounded-xl border border-black/20 px-3 py-2 font-normal" /></label>
+        <label className="grid gap-1 text-sm font-semibold">What would you like to focus on together?<textarea required maxLength={1000} rows={3} value={consultationFocus} onChange={(e) => setConsultationFocus(e.target.value)} placeholder="Share a challenge, opportunity or goal you’d like to explore." className="rounded-xl border border-black/20 px-3 py-2 font-normal" /></label>
+        <p className="text-sm text-ink-soft">Please don’t include passwords, card details or sensitive personal information.</p>
+        <button type="submit" disabled={busy} className="w-fit rounded-full bg-brand px-5 py-3 text-sm font-semibold disabled:opacity-50">Continue</button>
+        <p className="text-sm text-ink-soft">Next, you’ll be taken to Ziina for secure payment before choosing a time.</p>
       </form>}
     </div>}
     {message && <p role="alert" className="mt-4 text-sm text-red-700">{message}</p>}
