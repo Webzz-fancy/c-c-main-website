@@ -66,7 +66,7 @@ function matchesStoredIntent(intent, record, cfg) {
 }
 
 // Dependency injection lets tests exercise the real HTTP routes without keys.
-function strategyRouter({ config, store, ziina, matchTestBooking = null, rateLimited = () => false }) {
+function strategyRouter({ config, store, ziina, matchTestBooking = null, notifyBrief = null, rateLimited = () => false }) {
   const router = express.Router()
   const mode = config?.mode === 'live' ? 'live' : 'test'
   const cookieName = mode === 'live' ? '__Host-strategy_live_session' : COOKIE
@@ -101,6 +101,11 @@ function strategyRouter({ config, store, ziina, matchTestBooking = null, rateLim
       // Set cookie as soon as the attempt is saved, so an interrupted response
       // cannot silently erase the visitor's only session.
       res.cookie(cookieName, token, { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 7 * 24 * 60 * 60 * 1000 })
+      // A team email is a notification of the submitted brief, not proof of
+      // payment. Failure must not create another attempt or block checkout.
+      if (mode === 'live' && notifyBrief) {
+        try { await notifyBrief(record) } catch { console.error('[strategy] Team notification could not be sent; brief remains saved.') }
+      }
       const intent = await ziina.create({ amount: AMOUNT, currency_code: CURRENCY, message: 'Strategic Consultation', success_url: `${config.origin}/?booking=${mode === 'live' ? 'live-paid' : 'paid'}`, cancel_url: `${config.origin}/?booking=${mode === 'live' ? 'live-cancelled' : 'cancelled'}`, failure_url: `${config.origin}/?booking=${mode === 'live' ? 'live-cancelled' : 'cancelled'}`, test: mode === 'test', allow_tips: false })
       if (!validIntentCreation(intent, config)) throw new Error('invalid payment intent')
       await store.bindIntent(record.id, intent.id, intent.account_id)

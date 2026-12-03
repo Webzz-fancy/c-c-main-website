@@ -78,6 +78,25 @@ test('live brief is validated before storing or creating a payment', async () =>
     assert.equal(r.status, 200); assert.equal(f.records.length, 1); assert.equal(f.records[0].business_overview, 'One\ntwo')
   })
 })
+test('new live brief triggers a single internal notice and resuming does not resend it', async () => {
+  const f = fixture(), notices = []
+  f.notifyBrief = async (row) => { notices.push({ ...row }); return true }
+  await withServer(f, async (base) => {
+    const response = await checkout(base), cookie = response.headers.get('set-cookie').split(';')[0]
+    assert.equal(response.status, 200); assert.equal(notices.length, 1); assert.equal(f.records.length, 1)
+    assert.equal(notices[0].business_name, 'Example Co'); assert.equal(notices[0].booking_reference, f.records[0].booking_reference)
+    f.intent.status = 'requires_payment_instrument'
+    assert.equal((await fetch(`${base}/api/strategy-live/resume`, { method: 'POST', headers: { Origin: env.STRATEGY_ORIGIN, Cookie: cookie } })).status, 200)
+    assert.equal(notices.length, 1); assert.equal(f.records.length, 1)
+  })
+})
+test('a notification failure does not block checkout or create another row', async () => {
+  const f = fixture(); f.notifyBrief = async () => { throw Error('private smtp details') }
+  const oldError = console.error, errors = []; console.error = (...args) => errors.push(args.join(' '))
+  try { await withServer(f, async (base) => { const r = await checkout(base); assert.equal(r.status, 200); assert.equal(f.records.length, 1); assert.equal(f.payload.test, false) }) }
+  finally { console.error = oldError }
+  assert.equal(errors.length, 1); assert.doesNotMatch(errors[0], /private smtp details/)
+})
 test('a session with an unattempted live payment shows saved details and resumes the same Ziina intent', async () => {
   const f = fixture()
   await withServer(f, async (base) => {

@@ -92,6 +92,7 @@ app.use('/api', (_req, res, next) => {
 const { createProductionStrategy, readConfig: readStrategyConfig, readLiveConfig, strategyRouter } = require('./server/strategy-booking.cjs')
 const { createStore: createStrategyStore, createZiina: createStrategyZiina } = require('./server/strategy-adapters.cjs')
 const { createTestAccess } = require('./server/strategy-test-access.cjs')
+const { createStrategyBriefNotifier } = require('./server/strategy-notification.cjs')
 const strategy = createProductionStrategy(process.env, rateLimited)
 const testAccess = createTestAccess({ config: readStrategyConfig(process.env), password: process.env.STRATEGY_TEST_PASSWORD, rateLimited })
 app.use('/api/strategy-test', testAccess.router)
@@ -100,7 +101,7 @@ const liveConfig = readLiveConfig(process.env)
 app.get('/api/strategy-live/availability', (_req, res) => { res.set('Cache-Control', 'no-store'); res.json({ available: !!liveConfig }) })
 const liveStore = liveConfig ? createStrategyStore({ url: liveConfig.supabaseUrl, key: liveConfig.supabaseKey, environment: 'live' }) : null
 const liveZiina = liveConfig ? createStrategyZiina({ key: liveConfig.ziinaKey }) : null
-app.use('/api/strategy-live', strategyRouter({ config: liveConfig, store: liveStore, ziina: liveZiina, rateLimited }))
+app.use('/api/strategy-live', strategyRouter({ config: liveConfig, store: liveStore, ziina: liveZiina, notifyBrief: createStrategyBriefNotifier(process.env), rateLimited }))
 app.post('/api/ziina/webhook', strategy.webhook)
 
 app.get('/api/health', (_req, res) => {

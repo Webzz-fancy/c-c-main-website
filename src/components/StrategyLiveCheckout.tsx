@@ -105,7 +105,7 @@ export default function StrategyLiveCheckout({ returned }: { returned: boolean }
         <label className="grid gap-1 text-sm font-semibold">Business name<input required maxLength={120} autoComplete="organization" value={businessName} onChange={(e) => setBusinessName(e.target.value)} className="rounded-xl border border-black/20 px-3 py-2 font-normal" /></label>
         <label className="grid gap-1 text-sm font-semibold">What does your business do?<textarea required maxLength={600} rows={3} value={businessOverview} onChange={(e) => setBusinessOverview(e.target.value)} placeholder="Tell us briefly about your business and who you serve." className="rounded-xl border border-black/20 px-3 py-2 font-normal" /></label>
         <label className="grid gap-1 text-sm font-semibold">What would you like to focus on together?<textarea required maxLength={1000} rows={3} value={consultationFocus} onChange={(e) => setConsultationFocus(e.target.value)} placeholder="Share a challenge, opportunity or goal you’d like to explore." className="rounded-xl border border-black/20 px-3 py-2 font-normal" /></label>
-        <p className="text-sm text-ink-soft">Please don’t include passwords, card details or sensitive personal information.</p>
+        <p className="text-sm text-ink-soft">Your details will be shared with our team to prepare for your consultation. Please don’t include passwords, card details or sensitive personal information.</p>
         <button type="submit" disabled={busy} className="w-fit rounded-full bg-brand px-5 py-3 text-sm font-semibold disabled:opacity-50">Continue</button>
         <p className="text-sm text-ink-soft">Next, you’ll be taken to Ziina for secure payment before choosing a time.</p>
       </form>}
